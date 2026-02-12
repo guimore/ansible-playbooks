@@ -1,0 +1,22 @@
+---
+- name: Obtener informacion del sistema
+  hosts: servers
+  gather_facts: yes
+
+  tasks:
+
+    - name: Mostrar hostname
+      debug:
+        var: ansible_hostname
+
+    - name: Mostrar IP principal
+      debug:
+        var: ansible_default_ipv4.address
+
+    - name: Mostrar interfaces de red
+      debug:
+        var: ansible_interfaces
+
+    - name: Mostrar espacio en disco
+      debug:
+        var: ansible_mounts
