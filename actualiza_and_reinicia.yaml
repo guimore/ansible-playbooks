@@ -1,0 +1,32 @@
+---
+- name: Actualizar servidores CentOS y reiniciar de forma segura
+  hosts: centos_servers
+  serial: 1                    # Actualiza los servidores uno a uno (modo "rolling")
+  become: yes                  # Ejecuta las tareas con privilegios de root
+
+  tasks:
+    - name: 1. Actualizar todos los paquetes a la última versión
+      ansible.builtin.yum:
+        name: '*'
+        state: latest
+      register: yum_update      # Guarda el resultado de la actualización
+
+    - name: 2. Reiniciar el servidor si se actualizó el kernel
+      ansible.builtin.reboot:
+        reboot_timeout: 600     # Tiempo máximo de espera para el reinicio (en segundos)
+        pre_reboot_delay: 30    # Espera 30 segundos antes de reiniciar
+        post_reboot_delay: 60   # Espera 60 segundos después del reinicio para que los servicios arranquen
+      when: yum_update is changed # Solo se ejecuta si la actualización realizó cambios
+
+    - name: 3. Verificar que los servicios críticos están funcionando
+      ansible.builtin.service:
+        name: "{{ item }}"
+        state: started
+      loop:
+        - nginx
+        - mysqld
+      when: yum_update is changed # Solo ejecuta si hubo actualización
+
+    - name: 4. Mostrar el estado final de la actualización
+      ansible.builtin.debug:
+        msg: "El servidor {{ inventory_hostname }} se actualizó y reinició correctamente (si fue necesario)."
