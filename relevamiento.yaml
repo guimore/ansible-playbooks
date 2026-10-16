@@ -1,0 +1,63 @@
+---
+- name: Relevamiento detallado de servidores Linux
+  hosts: sucursales
+  gather_facts: yes
+  become: yes  # Necesario para ver todos los puertos y detalles de hardware
+
+  tasks:
+    # 1. Obtener la lista completa de paquetes instalados según la distribución
+    - name: Obtener paquetes en RedHat/CentOS
+      command: rpm -qa --qf "%{NAME}-%{VERSION}\n"
+      register: paquetes_rpm
+      when: ansible_os_family == "RedHat"
+
+    - name: Obtener paquetes en Debian/Ubuntu
+      command: dpkg-query -f='${Package} ${Version}\n' -W
+      register: paquetes_deb
+      when: ansible_os_family == "Debian"
+
+    # 2. Obtener los puertos escuchando en el sistema
+    - name: Obtener puertos abiertos y procesos
+      command: ss -tulpn
+      register: puertos_abiertos
+
+    # 3. Guardar todo el reporte en un archivo por cada servidor
+    - name: Generar reporte de relevamiento
+      copy:
+        content: |
+          ==================================================
+          RELEVAMIENTO COMPLETO: {{ ansible_hostname }}
+          Fecha: {{ ansible_date_time.iso8601 }}
+          ==================================================
+
+          --- 1. HARDWARE Y SISTEMA ---
+          Modelo / Arquitectura: {{ ansible_architecture }}
+          Sistema Operativo: {{ ansible_distribution }} {{ ansible_distribution_version }} (Kernel: {{ ansible_kernel }})
+          CPUs (vCPUs): {{ ansible_processor_vcpus }}
+          Memoria RAM Total: {{ ansible_memtotal_mb }} MB
+
+          --- 2. RED Y PLACAS DE RED ---
+          Direcciones IP activas: {{ ansible_all_ipv4_addresses }}
+          Interfaces de red:
+          {% for interface in ansible_interfaces %}
+          - {{ interface }}: {{ ansible_facts[interface]['ipv4']['address'] | default('Sin IP') }} (MAC: {{ ansible_facts[interface]['macaddress'] | default('N/A') }})
+          {% endfor %}
+
+          --- 3. ALMACENAMIENTO Y UNIDADES MONTADAS (Local / NAS / NFS) ---
+          Montajes y Sistemas de Archivos:
+          {% for mount in ansible_mounts %}
+          - Punto de montaje: {{ mount.mount }} | Dispositivo: {{ mount.device }} | Tipo: {{ mount.fstype }} | Tamaño: {{ (mount.size_total / 1073741824) | round(2) }} GB
+          {% endfor %}
+
+          --- 4. PUERTOS ABIERTOS Y SERVICIOS EN ESCUCHA ---
+          {{ puertos_abiertos.stdout }}
+
+          --- 5. PAQUETES INSTALADOS ---
+          {% if ansible_os_family == "RedHat" %}
+          {{ paquetes_rpm.stdout }}
+          {% elif ansible_os_family == "Debian" %}
+          {{ paquetes_deb.stdout }}
+          {% endif %}
+
+        dest: "./reporte_{{ ansible_hostname }}.txt"
+      delegate_to: localhost
